@@ -98,7 +98,7 @@ export async function resolveBlob(image) {
   if (page) return page;
 
   throw new Error(
-    "No se pudo leer la imagen ya cargada. Cierra DevTools si está abierto y vuelve a guardar.",
+    "No hay copia local de esta imagen. Recarga la pestaña con la extensión activa (el aviso amarillo debe verse en esa pestaña) o abre DevTools (F12) antes de cargar las imágenes.",
   );
 }
 

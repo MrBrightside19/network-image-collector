@@ -25,6 +25,7 @@ import {
   subscribe,
 } from "../core/imageCollector.js";
 import { downloadByIds, ensureResourcePayload, resolveResourcePayload } from "../core/downloadManager.js";
+import { initNetworkBodyCapture } from "../core/networkBodyCapture.js";
 import { toCsv, toJson } from "../core/exportManager.js";
 import { computeStats } from "../core/stats.js";
 import {
@@ -39,6 +40,7 @@ import {
 
 /** @type {Set<chrome.runtime.Port>} */
 const uiPorts = new Set();
+const keepalivePorts = new Set();
 let broadcastTimer = 0;
 
 async function buildState() {
@@ -93,10 +95,16 @@ subscribe((payload) => {
 });
 
 initImageCollector();
+initNetworkBodyCapture();
 
 restoreSession().then(() => broadcastState());
 
 chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === "keepalive") {
+    keepalivePorts.add(port);
+    port.onDisconnect.addListener(() => keepalivePorts.delete(port));
+    return;
+  }
   if (port.name !== "ui") return;
   uiPorts.add(port);
   buildState().then((state) => {

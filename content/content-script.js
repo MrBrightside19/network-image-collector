@@ -357,3 +357,15 @@ if (document.documentElement) {
     attributeFilter: ["src", "srcset", "style", "href"],
   });
 }
+
+if (window === window.top) {
+  const connectKeepalive = () => {
+    try {
+      const port = chrome.runtime.connect({ name: "keepalive" });
+      port.onDisconnect.addListener(() => setTimeout(connectKeepalive, 800));
+    } catch {
+      setTimeout(connectKeepalive, 1500);
+    }
+  };
+  connectKeepalive();
+}
