@@ -255,10 +255,10 @@ async function handleMessage(message, sender) {
       return { ok: true };
 
     case MSG.GET_RESOURCE:
-      return { ok: true, resource: await getResourcePayload(message.id) };
+      return { ok: true, resource: await getResourcePayload(message.id, message.url) };
 
     case MSG.GET_THUMB:
-      return { ok: true, resource: await getThumbPayload(message.id) };
+      return { ok: true, resource: await getThumbPayload(message.id, message.url) };
 
     case MSG.INGEST_NETWORK_BODY:
       await ingestNetworkBody({

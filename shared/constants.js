@@ -110,6 +110,7 @@ export const IDB_URL_INDEX = "byUrl";
 
 export const MAX_SESSION_IMAGES = 20000;
 export const THUMBNAIL_MAX_EDGE = 96;
+export const PREVIEW_MAX_EDGE = 720;
 export const SEARCH_DEBOUNCE_MS = 180;
 export const PERSIST_DEBOUNCE_MS = 400;
 export const VIRTUAL_ROW_HEIGHT = 56;

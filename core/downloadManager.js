@@ -4,10 +4,10 @@
  */
 
 import { MSG } from "../shared/messages.js";
-import { CAPTURE_METHODS, DOWNLOAD_CONCURRENCY, DOWNLOAD_FOLDER } from "../shared/constants.js";
+import { CAPTURE_METHODS, DOWNLOAD_CONCURRENCY, DOWNLOAD_FOLDER, PREVIEW_MAX_EDGE } from "../shared/constants.js";
 import { uniquifyFilename, filenameForMime } from "../utils/filenameUtils.js";
 import { recordDownloadTelemetry } from "../storage/storage.js";
-import { getResourceById, getResourceByUrl, storeResource } from "./localResourceManager.js";
+import { getResourceById, getResourceByUrl, storeResource, getDisplayPayload } from "./localResourceManager.js";
 import { getImage, ingestNetworkBody, markDownloadResult, markResourceLocal } from "./imageCollector.js";
 import { nowIso } from "../utils/dateUtils.js";
 import { blobFromBytes, encodeBase64, bytesFromNetworkPayload, sniffImageMime, toUint8Array } from "../utils/mimeUtils.js";
@@ -178,14 +178,7 @@ export async function ensureResourcePayload(id) {
   const mime = sniffImageMime(bytes) || resolved.blob.type || image.contentType;
   const blob = blobFromBytes(bytes, mime);
   await markResourceLocal(image.id, resolved.method, true, blob.size, blob.type);
-  return {
-    buffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-    contentType: blob.type,
-    filename: filenameForMime(image.filename || "image", blob.type),
-    method: resolved.method,
-    reusedWithoutNetwork: true,
-    size: blob.size,
-  };
+  return getDisplayPayload(image.id, PREVIEW_MAX_EDGE, image.url);
 }
 
 let offscreenPort = null;

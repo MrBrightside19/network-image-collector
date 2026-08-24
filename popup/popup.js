@@ -149,7 +149,7 @@ function renderVirtual() {
   ui.window.style.transform = `translateY(${slice[0]?.top || 0}px)`;
   ui.window.innerHTML = slice.map(renderRow).join("");
   for (const row of slice) {
-    if (row.type === "image" && row.image.locallyAvailable) requestThumb(row.image.id);
+    if (row.type === "image" && row.image.locallyAvailable) requestThumb(row.image.id, row.image.url);
   }
 }
 
@@ -160,7 +160,23 @@ function thumbSrc(image) {
 function blobFromPayload(payload, mime) {
   const bytes = bytesFromNetworkPayload(payload) || toUint8Array(payload?.buffer ?? payload?.bytes);
   if (!bytes?.byteLength) return null;
-  return new Blob([bytes], { type: mime || payload.contentType || "image/*" });
+  const type = payload?.contentType || mime || "image/jpeg";
+  if (type === "image/*" || type === "application/octet-stream") {
+    return new Blob([bytes], { type: "image/jpeg" });
+  }
+  return new Blob([bytes], { type });
+}
+
+function previewSrcFromResource(resource, mime) {
+  const blob = blobFromPayload(resource, mime);
+  if (blob) return URL.createObjectURL(blob);
+  if (resource?.base64) {
+    const type = resource.contentType && resource.contentType !== "image/*"
+      ? resource.contentType
+      : "image/jpeg";
+    return `data:${type};base64,${resource.base64}`;
+  }
+  return "";
 }
 
 function renderRow(row) {
@@ -215,17 +231,17 @@ function downloadLabel(image) {
   return "Sin descargar";
 }
 
-async function requestThumb(id) {
+async function requestThumb(id, url) {
   if (thumbCache.has(id) || pendingThumbs.has(id) || failedThumbs.has(id)) return;
   pendingThumbs.add(id);
   try {
-    const response = await send(MSG.GET_THUMB, { id });
-    const blob = blobFromPayload(response?.resource);
-    if (!blob) {
+    const response = await send(MSG.GET_THUMB, { id, url });
+    const src = previewSrcFromResource(response?.resource);
+    if (!src) {
       failedThumbs.add(id);
       return;
     }
-    thumbCache.set(id, URL.createObjectURL(blob));
+    thumbCache.set(id, src);
     const cell = ui.window.querySelector(`.row[data-id="${id}"] .thumb`);
     if (!cell) return;
     if (cell.tagName === "IMG") {
@@ -322,20 +338,23 @@ async function showPreview(id) {
 
   showPreviewMissing(false);
   try {
-    let response = await send(MSG.GET_RESOURCE, { id });
-    let blob = blobFromPayload(response?.resource, image.contentType);
-    if (!blob) {
+    let response = await send(MSG.GET_RESOURCE, { id, url: image.url });
+    let src = previewSrcFromResource(response?.resource);
+    if (!src) {
       response = await send(MSG.ENSURE_RESOURCE, { id });
-      blob = blobFromPayload(response?.resource, image.contentType);
+      src = previewSrcFromResource(response?.resource);
     }
     if (token !== previewToken || state.activeId !== id) return;
-    if (!blob) {
+    if (!src) {
       if (!ui.previewImage.getAttribute("src")) showPreviewMissing(true);
       return;
     }
-    const localUrl = URL.createObjectURL(blob);
-    previewCache.set(id, localUrl);
-    applyPreviewSrc(localUrl);
+    previewCache.set(id, src);
+    if (!thumbCache.has(id)) {
+      thumbCache.set(id, src);
+      failedThumbs.delete(id);
+    }
+    applyPreviewSrc(src);
   } catch {
     if (token !== previewToken) return;
     if (!ui.previewImage.getAttribute("src")) showPreviewMissing(true);
@@ -351,7 +370,10 @@ function applyPreviewSrc(src) {
   }
   showPreviewMissing(false);
   ui.previewImage.classList.remove("is-hidden");
-  ui.previewImage.onload = () => showPreviewMissing(false);
+  ui.previewImage.onload = () => {
+    ui.previewImage.classList.remove("is-hidden");
+    showPreviewMissing(false);
+  };
   ui.previewImage.onerror = () => {
     ui.previewImage.classList.add("is-hidden");
     showPreviewMissing(true);
@@ -452,7 +474,7 @@ function patchVisibleRows() {
     if (badge) badge.innerHTML = downloadBadge(image);
     if (image.locallyAvailable) {
       failedThumbs.delete(image.id);
-      requestThumb(image.id);
+      requestThumb(image.id, image.url);
     }
   }
   syncVisibleCheckbox();

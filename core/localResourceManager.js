@@ -5,8 +5,8 @@
  * Prioridad P0: Capture Once, Use Many.
  */
 
-import { IDB_NAME, IDB_STORE, IDB_URL_INDEX, IDB_VERSION, THUMBNAIL_MAX_EDGE } from "../shared/constants.js";
-import { sniffImageMime, toUint8Array } from "../utils/mimeUtils.js";
+import { IDB_NAME, IDB_STORE, IDB_URL_INDEX, IDB_VERSION, PREVIEW_MAX_EDGE, THUMBNAIL_MAX_EDGE } from "../shared/constants.js";
+import { encodeBase64, sniffImageMime, toUint8Array } from "../utils/mimeUtils.js";
 
 let dbPromise = null;
 
@@ -117,52 +117,69 @@ export async function clearAllResources() {
 }
 
 /**
- * Serializa un blob a ArrayBuffer para enviarlo a la UI.
- * @param {string} id
- * @returns {Promise<{ buffer: ArrayBuffer, contentType: string, captureMethod: string, size: number } | null>}
+ * Serializa bytes pequeños para la UI (base64). No envía el archivo original.
  */
-export async function getResourcePayload(id) {
-  const record = await getResourceById(id);
-  if (!record?.blob) return null;
-  const buffer = await record.blob.arrayBuffer();
-  const bytes = toUint8Array(buffer);
-  const contentType = sniffImageMime(bytes) || record.contentType || record.blob.type || "application/octet-stream";
+function payloadFromBytes(bytes, extra = {}) {
+  if (!bytes?.byteLength) return null;
   return {
-    buffer,
-    contentType,
-    captureMethod: record.captureMethod,
-    size: record.blob.size,
+    base64: encodeBase64(bytes),
+    contentType: extra.contentType || "image/jpeg",
+    captureMethod: extra.captureMethod,
+    size: extra.size ?? bytes.byteLength,
   };
 }
 
+async function rasterize(blob, maxEdge, quality) {
+  const bitmap = await createImageBitmap(blob);
+  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height, 1));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = new OffscreenCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    throw new Error("Sin contexto de canvas");
+  }
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+  return canvas.convertToBlob({ type: "image/jpeg", quality });
+}
+
 /**
- * Miniatura pequeña para la lista. No envía el archivo original a la UI.
+ * Miniatura o preview JPEG. El popup nunca recibe el archivo original.
  * @param {string} id
+ * @param {number} [maxEdge]
+ * @param {string} [url]
  */
-export async function getThumbPayload(id) {
-  const record = await getResourceById(id);
+export async function getDisplayPayload(id, maxEdge = THUMBNAIL_MAX_EDGE, url) {
+  let record = await getResourceById(id);
+  if (!record?.blob && url) record = await getResourceByUrl(url);
   if (!record?.blob) return null;
-  const blob = record.blob;
-  if (blob.size <= 48 * 1024) return getResourcePayload(id);
 
   try {
-    const bitmap = await createImageBitmap(blob);
-    const scale = Math.min(1, THUMBNAIL_MAX_EDGE / Math.max(bitmap.width, bitmap.height, 1));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = new OffscreenCanvas(width, height);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close();
-    const out = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.7 });
-    return {
-      buffer: await out.arrayBuffer(),
+    const out = await rasterize(record.blob, maxEdge, maxEdge > 200 ? 0.86 : 0.72);
+    const bytes = toUint8Array(await out.arrayBuffer());
+    return payloadFromBytes(bytes, {
       contentType: "image/jpeg",
       captureMethod: record.captureMethod,
       size: out.size,
-    };
+    });
   } catch {
-    return null;
+    const bytes = toUint8Array(await record.blob.arrayBuffer());
+    if (!bytes?.byteLength || bytes.byteLength > 1_200_000) return null;
+    const contentType = sniffImageMime(bytes) || record.contentType || record.blob.type || "image/jpeg";
+    return payloadFromBytes(bytes, {
+      contentType,
+      captureMethod: record.captureMethod,
+      size: bytes.byteLength,
+    });
   }
+}
+
+export async function getResourcePayload(id, url) {
+  return getDisplayPayload(id, PREVIEW_MAX_EDGE, url);
+}
+
+export async function getThumbPayload(id, url) {
+  return getDisplayPayload(id, THUMBNAIL_MAX_EDGE, url);
 }
