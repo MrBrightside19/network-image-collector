@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Network Image Collector</title>
+    <!-- Chrome calcula el tamaño del popup en el primer layout: debe ir inline. -->
+    <style>
+      html,
+      body {
+        width: 780px;
+        min-width: 780px;
+        height: 580px;
+        min-height: 580px;
+        margin: 0;
+        background: #1e1e1e;
+      }
+    </style>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="titlebar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <h1>Network Image Collector</h1>
+        </div>
+        <div class="titlebar-actions">
+          <button type="button" id="btn-theme" class="icon-btn" title="Cambiar tema">Tema</button>
+          <button type="button" id="btn-expand" class="icon-btn" title="Abrir en pestaña">Expandir</button>
+        </div>
+      </header>
+
+      <section class="stats" id="stats" aria-label="Estadísticas">
+        <div class="stat">
+          <span class="stat-label">Detectadas</span>
+          <strong id="stat-total">0</strong>
+        </div>
+        <div class="stat-mimes" id="stat-mimes"></div>
+        <div class="stat">
+          <span class="stat-label">Locales</span>
+          <strong id="stat-local">0</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Total estimado</span>
+          <strong id="stat-size">—</strong>
+        </div>
+      </section>
+
+      <section class="toolbar" aria-label="Filtros">
+        <div class="search-wrap">
+          <input
+            id="search"
+            type="search"
+            placeholder="Buscar URL, nombre, dominio o MIME…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <label class="regex-toggle" title="Filtrar con expresión regular">
+            <input id="regex-enabled" type="checkbox" />
+            Regex
+          </label>
+        </div>
+        <p id="regex-error" class="regex-error" hidden>Regex inválida</p>
+        <div class="filters-row">
+          <label>
+            Dominio
+            <select id="filter-domain">
+              <option value="">Todos</option>
+            </select>
+          </label>
+          <label>
+            Tipo
+            <select id="filter-mime">
+              <option value="">Todos</option>
+            </select>
+          </label>
+          <label>
+            Agrupar
+            <select id="group-by">
+              <option value="none">Ninguno</option>
+              <option value="domain">Dominio</option>
+              <option value="tab">Pestaña</option>
+              <option value="mime">Tipo MIME</option>
+            </select>
+          </label>
+          <label>
+            Orden
+            <select id="sort-field">
+              <option value="capturedAt">Fecha</option>
+              <option value="filename">Nombre</option>
+              <option value="domain">Dominio</option>
+              <option value="size">Tamaño</option>
+              <option value="contentType">Tipo MIME</option>
+            </select>
+          </label>
+          <button type="button" id="sort-dir" class="chip-btn" title="Dirección de orden">↓</button>
+        </div>
+      </section>
+
+      <div class="workspace">
+        <section class="list-pane" aria-label="Lista de imágenes">
+          <div class="list-header">
+            <label class="check-all">
+              <input id="check-visible" type="checkbox" />
+            </label>
+            <span class="col-name">Archivo</span>
+            <span class="col-meta">Dominio · Tipo · Tamaño</span>
+            <span class="col-local">Descarga</span>
+          </div>
+          <div id="list-viewport" class="list-viewport">
+            <div id="list-spacer" class="list-spacer">
+              <div id="list-window" class="list-window"></div>
+            </div>
+            <div id="empty-state" class="empty-state">
+              Navega cualquier página. Las imágenes detectadas aparecerán aquí. El preview usa la copia ya recibida, sin pedirla otra vez.
+            </div>
+          </div>
+        </section>
+        <div id="resize-handle" class="resize-handle" role="separator" aria-orientation="vertical"></div>
+        <aside class="preview-pane" id="preview-pane" aria-label="Vista previa">
+          <div id="preview-empty" class="preview-empty">Selecciona una imagen para ver detalles.</div>
+          <div id="preview-content" hidden>
+            <div class="preview-frame">
+              <img id="preview-image" alt="Vista previa" referrerpolicy="no-referrer" />
+              <p id="preview-missing" class="preview-missing" hidden>Aún no hay copia local de esta imagen.</p>
+            </div>
+            <dl class="preview-meta">
+              <dt>Nombre</dt>
+              <dd id="pv-name">—</dd>
+              <dt>URL</dt>
+              <dd id="pv-url" class="mono wrap">—</dd>
+              <dt>Dominio</dt>
+              <dd id="pv-domain">—</dd>
+              <dt>Tipo MIME</dt>
+              <dd id="pv-mime">—</dd>
+              <dt>Fecha</dt>
+              <dd id="pv-date">—</dd>
+              <dt>Tamaño</dt>
+              <dd id="pv-size">—</dd>
+              <dt>Método de captura</dt>
+              <dd id="pv-method">—</dd>
+              <dt>Disponibilidad local</dt>
+              <dd id="pv-local">—</dd>
+              <dt>Descarga</dt>
+              <dd id="pv-download">Sin descargar</dd>
+            </dl>
+            <button type="button" class="primary" id="preview-download" style="margin-top:10px;width:100%">
+              Descargar imagen
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="actions" aria-label="Acciones">
+        <div class="action-group">
+          <button type="button" data-action="select-all">Seleccionar todo</button>
+          <button type="button" data-action="deselect-all">Deseleccionar todo</button>
+          <button type="button" data-action="invert">Invertir</button>
+          <button type="button" data-action="select-visible">Seleccionar visibles</button>
+          <button type="button" data-action="deselect-visible">Deseleccionar visibles</button>
+          <button type="button" data-action="select-filtered">Seleccionar filtradas</button>
+          <button type="button" data-action="deselect-filtered">Deseleccionar filtradas</button>
+        </div>
+        <div class="action-group">
+          <button type="button" class="primary" data-action="download-selected">Descargar seleccionadas</button>
+          <button type="button" data-action="download-visible">Descargar visibles</button>
+          <button type="button" data-action="download-filtered">Descargar filtradas</button>
+          <button type="button" data-action="export-json">JSON</button>
+          <button type="button" data-action="export-csv">CSV</button>
+        </div>
+        <div class="action-group">
+          <button type="button" data-action="save-collection">Guardar colección</button>
+          <button type="button" data-action="save-history">Guardar en historial</button>
+          <button type="button" data-action="manage-library">Colecciones / historial</button>
+          <button type="button" class="danger" data-action="delete-selected">Eliminar seleccionadas</button>
+          <button type="button" class="danger" data-action="delete-visible">Eliminar visibles</button>
+          <button type="button" class="danger" data-action="clear-session">Limpiar sesión</button>
+        </div>
+        <p id="status-line" class="status-line"></p>
+      </footer>
+    </div>
+
+    <dialog id="prompt-dialog">
+      <form method="dialog" id="prompt-form">
+        <h2 id="prompt-title">Nombre</h2>
+        <input id="prompt-input" type="text" required />
+        <menu>
+          <button type="submit" value="ok">Guardar</button>
+          <button type="button" id="prompt-cancel" value="cancel">Cancelar</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <dialog id="library-dialog">
+      <div class="library">
+        <h2>Colecciones e historial</h2>
+        <div class="library-cols">
+          <section>
+            <header>
+              <h3>Colecciones</h3>
+              <button type="button" id="clear-collections" class="danger">Limpiar</button>
+            </header>
+            <ul id="collections-list"></ul>
+          </section>
+          <section>
+            <header>
+              <h3>Historial</h3>
+              <button type="button" id="clear-history" class="danger">Limpiar</button>
+            </header>
+            <ul id="history-list"></ul>
+          </section>
+        </div>
+        <menu>
+          <button type="button" id="library-close">Cerrar</button>
+        </menu>
+      </div>
+    </dialog>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
