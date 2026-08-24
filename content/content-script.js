@@ -12,6 +12,7 @@ const MSG = {
   CAPTURE_URLS: "CAPTURE_URLS",
   REQUEST_DOM_CAPTURE: "REQUEST_DOM_CAPTURE",
   DOM_CAPTURE: "DOM_CAPTURE",
+  SET_CAPTURE_PAUSED: "SET_CAPTURE_PAUSED",
 };
 
 const SCAN_DEBOUNCE_MS = 600;
@@ -19,6 +20,7 @@ const MAX_BATCH = 200;
 const MIN_CAPTURE_EDGE = 24;
 
 let scanTimer = 0;
+let capturePaused = true;
 const capturing = new Set();
 
 function isSkippableUrl(url) {
@@ -92,6 +94,7 @@ function collectImageUrls() {
 }
 
 function reportUrls() {
+  if (capturePaused) return;
   const entries = collectImageUrls().slice(0, MAX_BATCH);
   if (!entries.length) return;
   chrome.runtime.sendMessage({
@@ -102,6 +105,7 @@ function reportUrls() {
 }
 
 function scheduleScan() {
+  if (capturePaused) return;
   clearTimeout(scanTimer);
   scanTimer = setTimeout(() => {
     reportUrls();
@@ -294,7 +298,22 @@ async function captureUrl(url, hintMime) {
   }
 }
 
+function setPaused(paused) {
+  capturePaused = Boolean(paused);
+  if (capturePaused) {
+    clearTimeout(scanTimer);
+    observer.disconnect();
+    return;
+  }
+  startScanning();
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === MSG.SET_CAPTURE_PAUSED) {
+    setPaused(message.paused);
+    sendResponse({ ok: true });
+    return;
+  }
   if (message?.type !== MSG.REQUEST_DOM_CAPTURE) return;
   captureUrl(message.url, message.contentType)
     .then((result) => {
@@ -314,6 +333,7 @@ let autoRunning = 0;
 const AUTO_LIMIT = 2;
 
 function pumpAutoCapture() {
+  if (capturePaused) return;
   if (autoRunning >= AUTO_LIMIT) return;
   const next = [...document.images].find((img) => {
     const url = img.currentSrc || img.src;
@@ -340,22 +360,30 @@ function pumpAutoCapture() {
     });
 }
 
-scheduleScan();
-
-if (document.readyState === "complete") {
-  scheduleScan();
-} else {
-  window.addEventListener("load", scheduleScan, { once: true });
-}
-
 const observer = new MutationObserver(() => scheduleScan());
-if (document.documentElement) {
-  observer.observe(document.documentElement, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ["src", "srcset", "style", "href"],
-  });
+
+chrome.storage.session.get("nic.paused", (result) => {
+  if (result?.["nic.paused"] === false) {
+    setPaused(false);
+  }
+});
+
+function startScanning() {
+  if (capturePaused) return;
+  scheduleScan();
+  if (document.readyState === "complete") {
+    scheduleScan();
+  } else {
+    window.addEventListener("load", scheduleScan, { once: true });
+  }
+  if (document.documentElement) {
+    observer.observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["src", "srcset", "style", "href"],
+    });
+  }
 }
 
 if (window === window.top) {

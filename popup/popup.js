@@ -44,6 +44,8 @@ const ui = {
   previewPane: document.getElementById("preview-pane"),
   resizeHandle: document.getElementById("resize-handle"),
   status: document.getElementById("status-line"),
+  pauseBtn: document.getElementById("btn-pause"),
+  pauseBadge: document.getElementById("pause-badge"),
   promptDialog: document.getElementById("prompt-dialog"),
   promptForm: document.getElementById("prompt-form"),
   promptTitle: document.getElementById("prompt-title"),
@@ -55,7 +57,7 @@ const ui = {
 
 const state = {
   images: [],
-  settings: {},
+  settings: { paused: true },
   stats: { total: 0, selected: 0, local: 0, totalBytes: 0, byMime: {} },
   collections: [],
   history: [],
@@ -115,6 +117,9 @@ function buildRows() {
   state.rows = rows;
   ui.spacer.style.height = `${offset}px`;
   ui.empty.hidden = rows.length > 0;
+  if (!rows.length) {
+    ui.empty.textContent = state.settings.paused ? EMPTY_PAUSED : EMPTY_IDLE;
+  }
   renderVirtual();
   syncVisibleCheckbox();
 }
@@ -293,6 +298,23 @@ function fillSelect(select, values, allLabel, labelFn = (v) => v) {
   if ([...select.options].some((opt) => opt.value === current)) select.value = current;
 }
 
+const EMPTY_IDLE = "Navega cualquier página. Las imágenes detectadas aparecerán aquí. El preview usa la copia ya recibida, sin pedirla otra vez.";
+const EMPTY_PAUSED = "Captura en pausa. Pulsa Activar en la barra superior cuando quieras detectar imágenes.";
+
+function applyPauseUi() {
+  const paused = Boolean(state.settings.paused);
+  ui.html.dataset.paused = paused ? "true" : "false";
+  ui.pauseBtn.textContent = paused ? "Activar" : "Pausar";
+  ui.pauseBtn.title = paused
+    ? "Activar la detección de imágenes"
+    : "Pausar la detección de imágenes";
+  ui.pauseBtn.classList.toggle("is-paused", paused);
+  ui.pauseBadge.hidden = !paused;
+  if (!state.rows.length) {
+    ui.empty.textContent = paused ? EMPTY_PAUSED : EMPTY_IDLE;
+  }
+}
+
 function applySettingsToControls() {
   const s = state.settings;
   const active = document.activeElement;
@@ -302,6 +324,7 @@ function applySettingsToControls() {
   ui.sortDir.textContent = (s.sortDirection || "desc") === "asc" ? "↑" : "↓";
   ui.html.dataset.theme = s.theme || "dark";
   if (s.domainFilter && active !== ui.filterDomain) ui.filterDomain.value = s.domainFilter;
+  applyPauseUi();
 }
 
 function persistSettings(patch) {
@@ -600,6 +623,17 @@ function bindEvents() {
     const next = (state.settings.theme || "dark") === "dark" ? "light" : "dark";
     persistSettings({ theme: next });
     ui.html.dataset.theme = next;
+  });
+
+  ui.pauseBtn.addEventListener("click", () => {
+    const paused = !state.settings.paused;
+    persistSettings({ paused });
+    applyPauseUi();
+    setStatus(
+      paused
+        ? "Captura en pausa. No se detectarán imágenes nuevas."
+        : "Captura activa. Recarga el sitio para capturar las imágenes de esta carga.",
+    );
   });
 
   document.getElementById("btn-expand").addEventListener("click", () => {

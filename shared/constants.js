@@ -88,6 +88,7 @@ export const SORT_FIELDS = Object.freeze({
 export const STORAGE_KEYS = Object.freeze({
   SETTINGS: "nic.settings",
   SESSION: "nic.session",
+  PAUSED: "nic.paused",
   COLLECTIONS: "nic.collections",
   HISTORY: "nic.history",
   TELEMETRY: "nic.telemetry",
@@ -95,6 +96,7 @@ export const STORAGE_KEYS = Object.freeze({
 
 export const DEFAULT_SETTINGS = Object.freeze({
   theme: "dark",
+  paused: true,
   regexEnabled: false,
   groupBy: GROUP_BY.NONE,
   sortField: SORT_FIELDS.DATE,

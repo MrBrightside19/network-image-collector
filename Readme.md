@@ -34,9 +34,14 @@ Cada vez que actualices el código, pulsa **Actualizar** en la tarjeta de la ext
 
 ### Sin DevTools
 
-1. Quédate en la pestaña del sitio. Chrome mostrará un aviso: *Network Image Collector comenzó a depurar esta pestaña*. Es normal: solo aplica a esa pestaña, no a todo el navegador.
-2. **Recarga el sitio** con el aviso visible, para que las imágenes se capturen al cargar.
-3. Abre la extensión (icono en la barra) y elige una imagen para verla o descargarla.
+La extensión arranca **siempre en pausa**: no busca imágenes ni muestra el aviso amarillo hasta que la actives.
+
+1. Abre la extensión y pulsa **Activar**.
+2. Quédate en la pestaña del sitio. Chrome mostrará: *Network Image Collector comenzó a depurar esta pestaña*. Es normal: solo aplica a esa pestaña.
+3. **Recarga el sitio** con el aviso visible, para que las imágenes se capturen al cargar.
+4. Elige una imagen para verla o descargarla.
+
+**Pausar** detiene la detección y suelta el debugger. Las ya listadas se pueden ver y descargar igual. Al reiniciar Chrome la captura vuelve a pausarse; hay que activarla de nuevo.
 
 ### Con DevTools abierto
 
@@ -69,13 +74,13 @@ La columna **Descarga** en la lista muestra `OK`, `ERR` o `—`.
 - Agrupar por dominio, pestaña o MIME.
 - Ordenar por fecha, nombre, dominio, tamaño o tipo.
 
-### Selección y acciones masivas
+### Selección, descarga y sesión
 
-- Seleccionar todo, visibles, filtradas; invertir; deseleccionar.
-- Descargar seleccionadas, visibles o filtradas.
-- Exportar a **JSON** o **CSV**.
-- Eliminar de la sesión (no borra archivos ya bajados a Disco).
-- Limpiar sesión.
+Los botones de la barra inferior están agrupados:
+
+- **Selección:** Todo, visibles, filtradas, invertir; o quitar selección.
+- **Descarga:** seleccionadas, visibles o filtradas; exportar JSON / CSV.
+- **Sesión:** colecciones, historial y biblioteca. Eliminar quita de la lista (no borra archivos ya bajados a Disco). Limpiar sesión vacía el listado.
 
 ### Colecciones e historial
 
@@ -88,6 +93,7 @@ La columna **Descarga** en la lista muestra `OK`, `ERR` o `—`.
 - Tema claro / oscuro.
 - **Expandir:** abre la misma UI en una pestaña (más espacio).
 - Estadísticas: cantidad detectada, copias locales, tamaño estimado, recuento por MIME.
+- **Activar / Pausar:** la captura está en pausa por defecto. **Activar** empieza a detectar; **Pausar** detiene la detección y quita el aviso amarillo. Al cerrar Chrome vuelve a pausarse.
 
 ## Qué captura (y qué no)
 

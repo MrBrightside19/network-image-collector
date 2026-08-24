@@ -38,6 +38,7 @@ let notifyTimer = 0;
 const NOTIFY_DEBOUNCE_MS = 160;
 const CAPTURE_LIMIT = 2;
 let captureRunning = 0;
+let capturePaused = true;
 /** @type {object[]} */
 const captureQueue = [];
 
@@ -89,9 +90,26 @@ function schedulePersist() {
 }
 
 function updateBadge(count) {
+  if (capturePaused) {
+    chrome.action.setBadgeBackgroundColor({ color: "#cca700" });
+    chrome.action.setBadgeText({ text: "II" });
+    chrome.action.setTitle({ title: "Network Image Collector (en pausa)" });
+    return;
+  }
   const text = count > 9999 ? "9999+" : count ? String(count) : "";
   chrome.action.setBadgeBackgroundColor({ color: "#3b82f6" });
   chrome.action.setBadgeText({ text });
+  chrome.action.setTitle({ title: "Network Image Collector" });
+}
+
+export function isCapturePaused() {
+  return capturePaused;
+}
+
+export function setCapturePaused(paused) {
+  capturePaused = Boolean(paused);
+  if (capturePaused) captureQueue.length = 0;
+  updateBadge(images.size);
 }
 
 function upsertImage(partial, { preferExisting = true } = {}) {
@@ -223,6 +241,7 @@ async function captureReusableCopy(image) {
 }
 
 function handleCompleted(details) {
+  if (capturePaused) return;
   if (details.tabId < 0 && details.tabId !== -1) return;
   if (details.statusCode && details.statusCode >= 400) return;
 
@@ -273,6 +292,7 @@ function pumpCapture() {
  * @param {Array<{ url: string, width?: number, height?: number }>} entries
  */
 export async function ingestDomUrls(tabId, pageUrl, entries) {
+  if (capturePaused) return;
   let changed = false;
 
   for (const entry of entries || []) {
@@ -305,6 +325,7 @@ export async function ingestDomUrls(tabId, pageUrl, entries) {
  * @param {{ url: string, tabId: number, pageUrl?: string, buffer: ArrayBuffer|Uint8Array, contentType?: string, statusCode?: number, size?: number }} payload
  */
 export async function ingestNetworkBody(payload) {
+  if (capturePaused) return null;
   const image = upsertImage({
     url: payload.url,
     filename: extractFilename(payload.url),
@@ -329,6 +350,7 @@ export async function ingestNetworkBody(payload) {
  * @param {{ url: string, tabId: number, pageUrl?: string, buffer: ArrayBuffer, contentType?: string, method?: string }} payload
  */
 export async function ingestDomCapture(payload) {
+  if (capturePaused) return null;
   const image = upsertImage({
     url: payload.url,
     filename: extractFilename(payload.url),

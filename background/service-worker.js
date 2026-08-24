@@ -21,11 +21,12 @@ import {
   replaceSession,
   restoreSession,
   selectAll,
+  setCapturePaused,
   setSelected,
   subscribe,
 } from "../core/imageCollector.js";
 import { downloadByIds, ensureResourcePayload, resolveResourcePayload } from "../core/downloadManager.js";
-import { initNetworkBodyCapture } from "../core/networkBodyCapture.js";
+import { initNetworkBodyCapture, setNetworkCapturePaused } from "../core/networkBodyCapture.js";
 import { toCsv, toJson } from "../core/exportManager.js";
 import { computeStats } from "../core/stats.js";
 import {
@@ -94,10 +95,30 @@ subscribe((payload) => {
   scheduleBroadcast();
 });
 
+async function notifyTabsPaused(paused) {
+  const tabs = await chrome.tabs.query({});
+  await Promise.all(
+    tabs.map((tab) => {
+      if (tab.id == null) return Promise.resolve();
+      return chrome.tabs.sendMessage(tab.id, { type: MSG.SET_CAPTURE_PAUSED, paused }).catch(() => {});
+    }),
+  );
+}
+
+async function applyCapturePaused(paused) {
+  setCapturePaused(paused);
+  await setNetworkCapturePaused(paused);
+  await notifyTabsPaused(paused);
+}
+
 initImageCollector();
 initNetworkBodyCapture();
 
-restoreSession().then(() => broadcastState());
+restoreSession().then(async () => {
+  const settings = await loadSettings();
+  await applyCapturePaused(Boolean(settings.paused));
+  await broadcastState();
+});
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name === "keepalive") {
@@ -135,6 +156,9 @@ async function handleMessage(message, sender) {
 
     case MSG.SET_SETTINGS: {
       const settings = await saveSettings(message.patch || {});
+      if (Object.prototype.hasOwnProperty.call(message.patch || {}, "paused")) {
+        await applyCapturePaused(Boolean(settings.paused));
+      }
       await broadcastState();
       return { ok: true, settings };
     }

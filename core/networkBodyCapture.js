@@ -12,6 +12,7 @@ import { detachIfOurs, ensureAttached, isAttachedByUs, markDetached, sendCommand
 
 const pending = new Map();
 let activeTabId = -1;
+let capturePaused = true;
 
 function pendingKey(tabId, requestId) {
   return `${tabId}:${requestId}`;
@@ -43,6 +44,7 @@ async function enableNetwork(tabId) {
 }
 
 async function focusTab(tabId) {
+  if (capturePaused) return;
   if (!tabId || tabId < 0) return;
   if (activeTabId === tabId && isAttachedByUs(tabId)) return;
 
@@ -99,6 +101,7 @@ async function captureBody(tabId, requestId) {
 }
 
 function onEvent(source, method, params) {
+  if (capturePaused) return;
   const tabId = source.tabId;
   if (!tabId) return;
 
@@ -136,7 +139,7 @@ export function initNetworkBodyCapture() {
   chrome.debugger.onEvent.addListener(onEvent);
   chrome.debugger.onDetach.addListener((source, reason) => {
     if (source.tabId) markDetached(source.tabId);
-    if (reason === "canceled_by_user") return;
+    if (capturePaused || reason === "canceled_by_user") return;
     if (source.tabId === activeTabId && reason !== "target_closed") {
       setTimeout(() => focusTab(source.tabId), 400);
     }
@@ -165,8 +168,18 @@ export function initNetworkBodyCapture() {
     if (tabId === activeTabId) activeTabId = -1;
     markDetached(tabId);
   });
+}
 
-  attachActive();
+export async function setNetworkCapturePaused(paused) {
+  capturePaused = Boolean(paused);
+  if (capturePaused) {
+    pending.clear();
+    const tabId = activeTabId;
+    activeTabId = -1;
+    if (tabId > 0) await detachIfOurs(tabId);
+    return;
+  }
+  await attachActive();
 }
 
 export function getNetworkCaptureTabId() {

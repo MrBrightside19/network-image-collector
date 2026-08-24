@@ -24,8 +24,10 @@
         <div class="brand">
           <span class="brand-mark" aria-hidden="true"></span>
           <h1>Network Image Collector</h1>
+          <span id="pause-badge" class="pause-badge">En pausa</span>
         </div>
         <div class="titlebar-actions">
+          <button type="button" id="btn-pause" class="icon-btn is-paused" title="Activar la detección de imágenes">Activar</button>
           <button type="button" id="btn-theme" class="icon-btn" title="Cambiar tema">Tema</button>
           <button type="button" id="btn-expand" class="icon-btn" title="Abrir en pestaña">Expandir</button>
         </div>
@@ -153,29 +155,41 @@
       </div>
 
       <footer class="actions" aria-label="Acciones">
-        <div class="action-group">
-          <button type="button" data-action="select-all">Seleccionar todo</button>
-          <button type="button" data-action="deselect-all">Deseleccionar todo</button>
-          <button type="button" data-action="invert">Invertir</button>
-          <button type="button" data-action="select-visible">Seleccionar visibles</button>
-          <button type="button" data-action="deselect-visible">Deseleccionar visibles</button>
-          <button type="button" data-action="select-filtered">Seleccionar filtradas</button>
-          <button type="button" data-action="deselect-filtered">Deseleccionar filtradas</button>
+        <div class="action-row">
+          <span class="action-label">Selección</span>
+          <div class="action-group">
+            <button type="button" data-action="select-all" title="Seleccionar todas las imágenes de la sesión">Todo</button>
+            <button type="button" data-action="select-visible" title="Seleccionar las filas visibles">Visibles</button>
+            <button type="button" data-action="select-filtered" title="Seleccionar las que coinciden con el filtro">Filtradas</button>
+            <button type="button" data-action="invert" title="Invertir la selección actual">Invertir</button>
+            <span class="action-sep" aria-hidden="true"></span>
+            <button type="button" data-action="deselect-all" title="Quitar toda la selección">Ninguna</button>
+            <button type="button" data-action="deselect-visible" title="Quitar selección de las filas visibles">Quitar visibles</button>
+            <button type="button" data-action="deselect-filtered" title="Quitar selección de las filtradas">Quitar filtradas</button>
+          </div>
         </div>
-        <div class="action-group">
-          <button type="button" class="primary" data-action="download-selected">Descargar seleccionadas</button>
-          <button type="button" data-action="download-visible">Descargar visibles</button>
-          <button type="button" data-action="download-filtered">Descargar filtradas</button>
-          <button type="button" data-action="export-json">JSON</button>
-          <button type="button" data-action="export-csv">CSV</button>
+        <div class="action-row">
+          <span class="action-label">Descarga</span>
+          <div class="action-group">
+            <button type="button" class="primary" data-action="download-selected" title="Descargar las imágenes seleccionadas">Seleccionadas</button>
+            <button type="button" data-action="download-visible" title="Descargar las filas visibles">Visibles</button>
+            <button type="button" data-action="download-filtered" title="Descargar las que coinciden con el filtro">Filtradas</button>
+            <span class="action-sep" aria-hidden="true"></span>
+            <button type="button" data-action="export-json" title="Exportar listado a JSON">JSON</button>
+            <button type="button" data-action="export-csv" title="Exportar listado a CSV">CSV</button>
+          </div>
         </div>
-        <div class="action-group">
-          <button type="button" data-action="save-collection">Guardar colección</button>
-          <button type="button" data-action="save-history">Guardar en historial</button>
-          <button type="button" data-action="manage-library">Colecciones / historial</button>
-          <button type="button" class="danger" data-action="delete-selected">Eliminar seleccionadas</button>
-          <button type="button" class="danger" data-action="delete-visible">Eliminar visibles</button>
-          <button type="button" class="danger" data-action="clear-session">Limpiar sesión</button>
+        <div class="action-row">
+          <span class="action-label">Sesión</span>
+          <div class="action-group">
+            <button type="button" data-action="save-collection" title="Guardar las imágenes actuales como colección">Guardar colección</button>
+            <button type="button" data-action="save-history" title="Guardar una instantánea en el historial">Historial</button>
+            <button type="button" data-action="manage-library" title="Abrir colecciones e historial">Biblioteca</button>
+            <span class="action-sep" aria-hidden="true"></span>
+            <button type="button" class="danger" data-action="delete-selected" title="Quitar de la sesión las seleccionadas">Eliminar sel.</button>
+            <button type="button" class="danger" data-action="delete-visible" title="Quitar de la sesión las visibles">Eliminar vis.</button>
+            <button type="button" class="danger" data-action="clear-session" title="Vaciar la sesión (no borra archivos ya descargados)">Limpiar sesión</button>
+          </div>
         </div>
         <p id="status-line" class="status-line"></p>
       </footer>

@@ -15,12 +15,25 @@ async function localSet(key, value) {
   await chrome.storage.local.set({ [key]: value });
 }
 
+async function loadCapturePaused() {
+  if (!chrome.storage.session) return true;
+  const result = await chrome.storage.session.get(STORAGE_KEYS.PAUSED);
+  if (!Object.prototype.hasOwnProperty.call(result, STORAGE_KEYS.PAUSED)) return true;
+  return Boolean(result[STORAGE_KEYS.PAUSED]);
+}
+
+async function saveCapturePaused(paused) {
+  if (!chrome.storage.session) return;
+  await chrome.storage.session.set({ [STORAGE_KEYS.PAUSED]: Boolean(paused) });
+}
+
 /**
  * @returns {Promise<typeof DEFAULT_SETTINGS>}
  */
 export async function loadSettings() {
   const stored = await localGet(STORAGE_KEYS.SETTINGS, null);
-  return { ...DEFAULT_SETTINGS, ...(stored || {}) };
+  const { paused: _legacy, ...rest } = stored || {};
+  return { ...DEFAULT_SETTINGS, ...rest, paused: await loadCapturePaused() };
 }
 
 /**
@@ -29,8 +42,11 @@ export async function loadSettings() {
 export async function saveSettings(patch) {
   const current = await loadSettings();
   const next = { ...current, ...patch };
-  await localSet(STORAGE_KEYS.SETTINGS, next);
-  return next;
+  const paused = Boolean(next.paused);
+  const { paused: _drop, ...localSettings } = next;
+  await localSet(STORAGE_KEYS.SETTINGS, localSettings);
+  await saveCapturePaused(paused);
+  return { ...localSettings, paused };
 }
 
 /**
