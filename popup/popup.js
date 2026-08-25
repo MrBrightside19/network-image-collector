@@ -768,6 +768,7 @@ function connect() {
     }
   });
   port.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
     setTimeout(connect, 500);
   });
 }

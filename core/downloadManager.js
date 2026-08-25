@@ -196,6 +196,7 @@ chrome.runtime.onConnect.addListener((port) => {
     else waiter.reject(new Error(message.error || "Fallo al crear blob"));
   });
   port.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
     if (offscreenPort === port) offscreenPort = null;
   });
 });

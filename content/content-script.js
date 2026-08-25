@@ -21,7 +21,109 @@ const MIN_CAPTURE_EDGE = 24;
 
 let scanTimer = 0;
 let capturePaused = true;
+let dead = false;
 const capturing = new Set();
+const isTopFrame = window === window.top;
+let keepalivePort = null;
+let keepaliveTimer = 0;
+let observer = null;
+
+function isContextValid() {
+  if (dead) return false;
+  try {
+    return Boolean(chrome.runtime?.id);
+  } catch {
+    dead = true;
+    return false;
+  }
+}
+
+function consumeLastError() {
+  try {
+    if (!chrome.runtime?.id) {
+      dead = true;
+      return;
+    }
+    void chrome.runtime.lastError;
+  } catch {
+    dead = true;
+  }
+}
+
+function tearDown() {
+  dead = true;
+  capturePaused = true;
+  clearTimeout(scanTimer);
+  clearTimeout(keepaliveTimer);
+  scanTimer = 0;
+  keepaliveTimer = 0;
+  try {
+    observer?.disconnect();
+  } catch {
+    /* observer ya inactivo */
+  }
+  if (keepalivePort) {
+    const port = keepalivePort;
+    keepalivePort = null;
+    try {
+      port.disconnect();
+    } catch {
+      /* el canal ya estaba cerrado */
+    }
+  }
+}
+
+function stopKeepalive() {
+  clearTimeout(keepaliveTimer);
+  keepaliveTimer = 0;
+  if (!keepalivePort) {
+    consumeLastError();
+    return;
+  }
+  const port = keepalivePort;
+  keepalivePort = null;
+  try {
+    port.disconnect();
+  } catch {
+    /* el canal ya estaba cerrado (bfcache, SW, navegación) */
+  }
+  consumeLastError();
+  if (dead) tearDown();
+}
+
+function connectKeepalive() {
+  if (!isContextValid()) {
+    tearDown();
+    return;
+  }
+  if (!isTopFrame || capturePaused || keepalivePort) return;
+  if (document.visibilityState !== "visible") return;
+  try {
+    const port = chrome.runtime.connect({ name: "keepalive" });
+    keepalivePort = port;
+    port.onDisconnect.addListener(() => {
+      consumeLastError();
+      if (keepalivePort === port) keepalivePort = null;
+      if (!isContextValid()) {
+        tearDown();
+        return;
+      }
+      if (capturePaused || document.visibilityState !== "visible") return;
+      clearTimeout(keepaliveTimer);
+      keepaliveTimer = setTimeout(connectKeepalive, 800);
+    });
+  } catch {
+    consumeLastError();
+    keepalivePort = null;
+    if (!isContextValid()) {
+      tearDown();
+      return;
+    }
+    if (!capturePaused && document.visibilityState === "visible") {
+      keepaliveTimer = setTimeout(connectKeepalive, 1500);
+    }
+  }
+}
 
 function isSkippableUrl(url) {
   if (!url) return true;
@@ -51,16 +153,20 @@ function collectImageUrls() {
   const seen = new Set();
 
   const add = (raw, extra = {}) => {
-    if (!raw || isSkippableUrl(raw)) return;
-    let url = raw;
     try {
-      url = new URL(raw, document.baseURI).toString();
+      if (!raw || isSkippableUrl(raw)) return;
+      let url = raw;
+      try {
+        url = new URL(raw, document.baseURI).toString();
+      } catch {
+        return;
+      }
+      if (seen.has(url)) return;
+      seen.add(url);
+      found.push({ url, ...extra });
     } catch {
-      return;
+      /* página en teardown o contexto de extensión invalidado */
     }
-    if (seen.has(url)) return;
-    seen.add(url);
-    found.push({ url, ...extra });
   };
 
   for (const img of document.images) {
@@ -93,21 +199,49 @@ function collectImageUrls() {
   return found;
 }
 
+function sendQuiet(payload) {
+  if (!isContextValid()) {
+    tearDown();
+    return;
+  }
+  try {
+    chrome.runtime.sendMessage(payload, () => {
+      if (!isContextValid()) {
+        tearDown();
+        return;
+      }
+      consumeLastError();
+    });
+  } catch {
+    tearDown();
+  }
+}
+
 function reportUrls() {
-  if (capturePaused) return;
-  const entries = collectImageUrls().slice(0, MAX_BATCH);
+  if (capturePaused || !isContextValid()) return;
+  let entries = [];
+  try {
+    entries = collectImageUrls().slice(0, MAX_BATCH);
+  } catch {
+    tearDown();
+    return;
+  }
   if (!entries.length) return;
-  chrome.runtime.sendMessage({
+  sendQuiet({
     type: MSG.CAPTURE_URLS,
     pageUrl: location.href,
     entries,
-  }).catch(() => {});
+  });
 }
 
 function scheduleScan() {
-  if (capturePaused) return;
+  if (capturePaused || !isContextValid()) return;
   clearTimeout(scanTimer);
   scanTimer = setTimeout(() => {
+    if (!isContextValid()) {
+      tearDown();
+      return;
+    }
     reportUrls();
     pumpAutoCapture();
   }, SCAN_DEBOUNCE_MS);
@@ -299,41 +433,62 @@ async function captureUrl(url, hintMime) {
 }
 
 function setPaused(paused) {
+  if (!isContextValid()) {
+    tearDown();
+    return;
+  }
   capturePaused = Boolean(paused);
   if (capturePaused) {
     clearTimeout(scanTimer);
-    observer.disconnect();
+    observer?.disconnect();
+    stopKeepalive();
     return;
   }
   startScanning();
+  connectKeepalive();
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === MSG.SET_CAPTURE_PAUSED) {
-    setPaused(message.paused);
-    sendResponse({ ok: true });
-    return;
-  }
-  if (message?.type !== MSG.REQUEST_DOM_CAPTURE) return;
-  captureUrl(message.url, message.contentType)
-    .then((result) => {
-      const packed = packCapture(result);
-      if (!packed) {
-        sendResponse({ ok: false });
-        return;
-      }
-      sendResponse({ ok: true, ...packed });
-    })
-    .catch(() => sendResponse({ ok: false }));
-  return true;
-});
+try {
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (!isContextValid()) {
+      tearDown();
+      return;
+    }
+    if (message?.type === MSG.SET_CAPTURE_PAUSED) {
+      setPaused(message.paused);
+      sendResponse({ ok: true });
+      return;
+    }
+    if (message?.type !== MSG.REQUEST_DOM_CAPTURE) return;
+    captureUrl(message.url, message.contentType)
+      .then((result) => {
+        if (!isContextValid()) return;
+        const packed = packCapture(result);
+        if (!packed) {
+          sendResponse({ ok: false });
+          return;
+        }
+        sendResponse({ ok: true, ...packed });
+      })
+      .catch(() => {
+        try {
+          sendResponse({ ok: false });
+        } catch {
+          tearDown();
+        }
+      });
+    return true;
+  });
+} catch {
+  tearDown();
+}
 
 const autoCaptured = new Set();
 let autoRunning = 0;
 const AUTO_LIMIT = 2;
 
 function pumpAutoCapture() {
-  if (capturePaused) return;
+  if (capturePaused || !isContextValid()) return;
   if (autoRunning >= AUTO_LIMIT) return;
   const next = [...document.images].find((img) => {
     const url = img.currentSrc || img.src;
@@ -345,13 +500,14 @@ function pumpAutoCapture() {
   autoRunning += 1;
   captureUrl(url, "")
     .then((result) => {
+      if (!isContextValid()) return;
       const packed = packCapture(result);
       if (!packed) return;
-      chrome.runtime.sendMessage({
+      sendQuiet({
         type: MSG.DOM_CAPTURE,
         url,
         ...packed,
-      }).catch(() => {});
+      });
     })
     .catch(() => {})
     .finally(() => {
@@ -360,16 +516,31 @@ function pumpAutoCapture() {
     });
 }
 
-const observer = new MutationObserver(() => scheduleScan());
-
-chrome.storage.session.get("nic.paused", (result) => {
-  if (result?.["nic.paused"] === false) {
-    setPaused(false);
+observer = new MutationObserver(() => {
+  if (!isContextValid()) {
+    tearDown();
+    return;
   }
+  scheduleScan();
 });
 
+try {
+  chrome.storage.session.get("nic.paused", (result) => {
+    if (!isContextValid()) {
+      tearDown();
+      return;
+    }
+    consumeLastError();
+    if (result?.["nic.paused"] === false) {
+      setPaused(false);
+    }
+  });
+} catch {
+  tearDown();
+}
+
 function startScanning() {
-  if (capturePaused) return;
+  if (capturePaused || !isContextValid()) return;
   scheduleScan();
   if (document.readyState === "complete") {
     scheduleScan();
@@ -386,14 +557,34 @@ function startScanning() {
   }
 }
 
-if (window === window.top) {
-  const connectKeepalive = () => {
-    try {
-      const port = chrome.runtime.connect({ name: "keepalive" });
-      port.onDisconnect.addListener(() => setTimeout(connectKeepalive, 800));
-    } catch {
-      setTimeout(connectKeepalive, 1500);
+if (isTopFrame) {
+  window.addEventListener("pagehide", () => {
+    if (!isContextValid()) {
+      tearDown();
+      return;
     }
-  };
-  connectKeepalive();
+    stopKeepalive();
+  });
+  window.addEventListener("freeze", () => {
+    if (!isContextValid()) {
+      tearDown();
+      return;
+    }
+    stopKeepalive();
+  });
+  window.addEventListener("pageshow", () => {
+    if (!isContextValid()) {
+      tearDown();
+      return;
+    }
+    connectKeepalive();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!isContextValid()) {
+      tearDown();
+      return;
+    }
+    if (document.visibilityState === "visible") connectKeepalive();
+    else stopKeepalive();
+  });
 }

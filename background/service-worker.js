@@ -100,7 +100,9 @@ async function notifyTabsPaused(paused) {
   await Promise.all(
     tabs.map((tab) => {
       if (tab.id == null) return Promise.resolve();
-      return chrome.tabs.sendMessage(tab.id, { type: MSG.SET_CAPTURE_PAUSED, paused }).catch(() => {});
+      return chrome.tabs.sendMessage(tab.id, { type: MSG.SET_CAPTURE_PAUSED, paused }).catch(() => {
+        void chrome.runtime.lastError;
+      });
     }),
   );
 }
@@ -123,7 +125,10 @@ restoreSession().then(async () => {
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name === "keepalive") {
     keepalivePorts.add(port);
-    port.onDisconnect.addListener(() => keepalivePorts.delete(port));
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      keepalivePorts.delete(port);
+    });
     return;
   }
   if (port.name !== "ui") return;
@@ -132,10 +137,14 @@ chrome.runtime.onConnect.addListener((port) => {
     try {
       port.postMessage({ type: MSG.STATE, ...state });
     } catch {
+      void chrome.runtime.lastError;
       uiPorts.delete(port);
     }
   });
-  port.onDisconnect.addListener(() => uiPorts.delete(port));
+  port.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
+    uiPorts.delete(port);
+  });
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
