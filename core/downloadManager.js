@@ -13,7 +13,7 @@ import { nowIso } from "../utils/dateUtils.js";
 import { blobFromBytes, encodeBase64, bytesFromNetworkPayload, sniffImageMime, toUint8Array } from "../utils/mimeUtils.js";
 import { requestDomCapture } from "./domCapture.js";
 import { getPageResourceBytes, getPageResourceBytesBatch } from "./pageResourceCapture.js";
-import { hasOffscreen } from "../shared/env.js";
+import { hasOffscreen, chromeNs } from "../shared/env.js";
 
 async function blobFromLocal(image) {
   const byId = await getResourceById(image.id);
@@ -203,7 +203,8 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 async function ensureOffscreen() {
-  if (!chrome.offscreen?.createDocument) {
+  const api = chromeNs("offscreen");
+  if (!api?.createDocument) {
     throw new Error("Este navegador no admite documentos offscreen");
   }
   if (chrome.runtime.getContexts) {
@@ -215,7 +216,7 @@ async function ensureOffscreen() {
     return;
   }
   try {
-    await chrome.offscreen.createDocument({
+    await api.createDocument({
       url: "offscreen/offscreen.html",
       reasons: ["BLOBS"],
       justification: "Generar blob URLs para descargar copias locales sin nueva solicitud de red",

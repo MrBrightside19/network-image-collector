@@ -10,15 +10,20 @@ OUT="$ROOT/dist/firefox"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
+EXCLUDES=(
+  --exclude '.git/'
+  --exclude 'dist/'
+  --exclude 'node_modules/'
+  --exclude '.DS_Store'
+  --exclude 'manifest.json'
+  --exclude 'manifest.firefox.json'
+  --exclude 'scripts/'
+  --exclude '.gitignore'
+  --exclude 'nic-firefox.zip'
+)
+
 if command -v rsync >/dev/null 2>&1; then
-  rsync -a \
-    --exclude '.git/' \
-    --exclude 'dist/' \
-    --exclude 'node_modules/' \
-    --exclude '.DS_Store' \
-    --exclude 'manifest.json' \
-    --exclude 'manifest.firefox.json' \
-    "$ROOT/" "$OUT/"
+  rsync -a "${EXCLUDES[@]}" "$ROOT/" "$OUT/"
 else
   tar -C "$ROOT" \
     --exclude '.git' \
@@ -27,6 +32,9 @@ else
     --exclude '.DS_Store' \
     --exclude 'manifest.json' \
     --exclude 'manifest.firefox.json' \
+    --exclude 'scripts' \
+    --exclude '.gitignore' \
+    --exclude 'nic-firefox.zip' \
     -cf - . | tar -C "$OUT" -xf -
 fi
 

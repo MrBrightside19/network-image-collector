@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Network Image Collector",
   "short_name": "NIC",
-  "version": "1.4.0",
+  "version": "1.4.3",
   "description": "Colecciona imágenes recibidas por el navegador y permite verlas y guardarlas sin una petición nueva.",
   "minimum_chrome_version": "116",
   "icons": {

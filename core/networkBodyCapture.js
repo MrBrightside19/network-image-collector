@@ -9,6 +9,7 @@
 import { ingestNetworkBody } from "./imageCollector.js";
 import { decodeBase64, isImageResource, normalizeMime } from "../utils/mimeUtils.js";
 import { detachIfOurs, ensureAttached, isAttachedByUs, markDetached, sendCommand } from "./debuggerSession.js";
+import { chromeNs } from "../shared/env.js";
 
 const pending = new Map();
 let activeTabId = -1;
@@ -134,10 +135,11 @@ async function attachActive() {
 }
 
 export function initNetworkBodyCapture() {
-  if (!chrome.debugger?.attach) return;
+  const api = chromeNs("debugger");
+  if (!api?.attach) return;
 
-  chrome.debugger.onEvent.addListener(onEvent);
-  chrome.debugger.onDetach.addListener((source, reason) => {
+  api.onEvent.addListener(onEvent);
+  api.onDetach.addListener((source, reason) => {
     if (source.tabId) markDetached(source.tabId);
     if (capturePaused || reason === "canceled_by_user") return;
     if (source.tabId === activeTabId && reason !== "target_closed") {

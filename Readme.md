@@ -4,7 +4,7 @@ Extensión para **Chrome** y **Firefox** que detecta las imágenes que el navega
 
 Eso evita errores como HTTP 403 en CDNs con protección anti-hotlink: no se genera una petición nueva; se reutiliza el cuerpo original de la respuesta.
 
-Requiere **Chrome 116+** o **Firefox 128+**.
+Requiere **Chrome 116+** o **Firefox 142+**.
 
 ## Cómo funciona
 
@@ -157,6 +157,6 @@ La extensión no modifica el DOM de las páginas; el content script solo lee im�
 
 ## Requisitos
 
-- Google Chrome 116+ **o** Firefox 128+
+- Google Chrome 116+ **o** Firefox 142+
 - Cargar la extensión descomprimida (Chrome: esta carpeta; Firefox: `dist/firefox` tras el script)
 - Recargar el sitio **después** de instalar o actualizar, y con la captura **Activada**

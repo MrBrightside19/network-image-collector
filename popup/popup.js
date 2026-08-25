@@ -141,7 +141,7 @@ function renderVirtual() {
   const scrollTop = ui.viewport.scrollTop;
   const viewH = ui.viewport.clientHeight || 300;
   if (!state.rows.length) {
-    ui.window.innerHTML = "";
+    ui.window.replaceChildren();
     return;
   }
   const start = Math.max(0, rowAtOffset(scrollTop) - VIRTUAL_OVERSCAN);
@@ -152,7 +152,7 @@ function renderVirtual() {
 
   const slice = state.rows.slice(start, end);
   ui.window.style.transform = `translateY(${slice[0]?.top || 0}px)`;
-  ui.window.innerHTML = slice.map(renderRow).join("");
+  ui.window.replaceChildren(...slice.map(renderRow));
   for (const row of slice) {
     if (row.type === "image" && row.image.locallyAvailable) requestThumb(row.image.id, row.image.url);
   }
@@ -186,44 +186,79 @@ function previewSrcFromResource(resource, mime) {
 
 function renderRow(row) {
   if (row.type === "group") {
-    return `<div class="row-group">${escapeHtml(row.label)}</div>`;
+    const group = document.createElement("div");
+    group.className = "row-group";
+    group.textContent = row.label;
+    return group;
   }
   const image = row.image;
-  const active = image.id === state.activeId ? " is-active" : "";
-  const selected = image.selected ? " is-selected" : "";
-  const src = thumbSrc(image);
-  const thumbHtml = src
-    ? `<img class="thumb" src="${escapeHtml(src)}" alt="" referrerpolicy="no-referrer" />`
-    : `<div class="thumb" aria-hidden="true"></div>`;
-  return `
-    <div class="row${selected}${active}" data-id="${image.id}" data-kind="image">
-      <label class="check-all"><input type="checkbox" data-select="${image.id}" ${image.selected ? "checked" : ""} /></label>
-      <div class="file-cell">
-        ${thumbHtml}
-        <span class="name" title="${escapeHtml(image.filename)}">${escapeHtml(image.filename)}</span>
-      </div>
-      <span class="col-meta" title="${escapeHtml(image.url)}">${escapeHtml(image.domain)} · ${escapeHtml(mimeLabel(image.contentType))} · ${formatBytes(image.size)}</span>
-      <span class="dl-cell">${downloadBadge(image)}</span>
-    </div>`;
-}
+  const rowEl = document.createElement("div");
+  rowEl.className = "row";
+  if (image.selected) rowEl.classList.add("is-selected");
+  if (image.id === state.activeId) rowEl.classList.add("is-active");
+  rowEl.dataset.id = image.id;
+  rowEl.dataset.kind = "image";
 
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  const label = document.createElement("label");
+  label.className = "check-all";
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.setAttribute("data-select", image.id);
+  checkbox.checked = Boolean(image.selected);
+  label.append(checkbox);
+
+  const fileCell = document.createElement("div");
+  fileCell.className = "file-cell";
+  const src = thumbSrc(image);
+  if (src) {
+    const img = document.createElement("img");
+    img.className = "thumb";
+    img.alt = "";
+    img.src = src;
+    img.referrerPolicy = "no-referrer";
+    fileCell.append(img);
+  } else {
+    const placeholder = document.createElement("div");
+    placeholder.className = "thumb";
+    placeholder.setAttribute("aria-hidden", "true");
+    fileCell.append(placeholder);
+  }
+  const name = document.createElement("span");
+  name.className = "name";
+  name.title = image.filename || "";
+  name.textContent = image.filename || "";
+  fileCell.append(name);
+
+  const meta = document.createElement("span");
+  meta.className = "col-meta";
+  meta.title = image.url || "";
+  meta.textContent = `${image.domain} · ${mimeLabel(image.contentType)} · ${formatBytes(image.size)}`;
+
+  const dl = document.createElement("span");
+  dl.className = "dl-cell";
+  dl.append(downloadBadge(image));
+
+  rowEl.append(label, fileCell, meta, dl);
+  return rowEl;
 }
 
 function downloadBadge(image) {
+  const span = document.createElement("span");
+  span.className = "dl-badge";
   if (image.downloadStatus === "ok") {
     const name = image.downloadFilename || image.filename || "";
-    return `<span class="dl-badge ok" title="Guardada en Descargas/NetworkImageCollector/${escapeHtml(name)}">OK</span>`;
+    span.classList.add("ok");
+    span.title = `Guardada en Descargas/NetworkImageCollector/${name}`;
+    span.textContent = "OK";
+  } else if (image.downloadStatus === "error") {
+    span.classList.add("err");
+    span.title = image.downloadError || "Error";
+    span.textContent = "ERR";
+  } else {
+    span.title = "Aún no se ha descargado";
+    span.textContent = "—";
   }
-  if (image.downloadStatus === "error") {
-    return `<span class="dl-badge err" title="${escapeHtml(image.downloadError || "Error")}">ERR</span>`;
-  }
-  return `<span class="dl-badge" title="Aún no se ha descargado">—</span>`;
+  return span;
 }
 
 function downloadLabel(image) {
@@ -269,10 +304,20 @@ function renderStats() {
   ui.statsTotal.textContent = formatCount(state.stats.total);
   ui.statsLocal.textContent = formatCount(state.stats.local);
   ui.statsSize.textContent = formatBytes(state.stats.totalBytes);
-  ui.statsMimes.innerHTML = Object.entries(state.stats.byMime)
-    .sort((a, b) => b[1] - a[1])
-    .map(([label, count]) => `<span class="mime-chip"><span>${escapeHtml(label)}</span><strong>${formatCount(count)}</strong></span>`)
-    .join("");
+  ui.statsMimes.replaceChildren(
+    ...Object.entries(state.stats.byMime)
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, count]) => {
+        const chip = document.createElement("span");
+        chip.className = "mime-chip";
+        const text = document.createElement("span");
+        text.textContent = label;
+        const strong = document.createElement("strong");
+        strong.textContent = formatCount(count);
+        chip.append(text, strong);
+        return chip;
+      }),
+  );
 }
 
 function renderDomainAndMimeFilters() {
@@ -292,9 +337,16 @@ function fillSelect(select, values, allLabel, labelFn = (v) => v) {
   if (select.dataset.sig === signature) return;
   select.dataset.sig = signature;
   const current = select.value;
-  select.innerHTML = `<option value="">${allLabel}</option>` + values
-    .map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(labelFn(value))}</option>`)
-    .join("");
+  const all = document.createElement("option");
+  all.value = "";
+  all.textContent = allLabel;
+  select.replaceChildren(all);
+  for (const value of values) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = labelFn(value);
+    select.append(option);
+  }
   if ([...select.options].some((opt) => opt.value === current)) select.value = current;
 }
 
@@ -454,30 +506,60 @@ function askName(title, fallback) {
   });
 }
 
-function renderLibrary() {
-  ui.collectionsList.innerHTML = state.collections.length
-    ? state.collections.map((item) => `
-        <li>
-          <div>
-            <strong>${escapeHtml(item.name)}</strong>
-            <div class="col-meta">${formatCount(item.count)} · ${escapeHtml(item.domain || "")}</div>
-          </div>
-          <span>
-            <button type="button" data-load-collection="${item.id}">Abrir</button>
-            <button type="button" class="danger" data-del-collection="${item.id}">Eliminar</button>
-          </span>
-        </li>`).join("")
-    : "<li>Sin colecciones</li>";
+function libraryItem(item, extraMeta, actions) {
+  const li = document.createElement("li");
+  const info = document.createElement("div");
+  const title = document.createElement("strong");
+  title.textContent = item.name || "";
+  const meta = document.createElement("div");
+  meta.className = "col-meta";
+  meta.textContent = extraMeta;
+  info.append(title, meta);
+  li.append(info);
+  if (actions) li.append(actions);
+  return li;
+}
 
-  ui.historyList.innerHTML = state.history.length
-    ? state.history.map((item) => `
-        <li>
-          <div>
-            <strong>${escapeHtml(item.name)}</strong>
-            <div class="col-meta">${formatDateTime(item.date)} · ${formatCount(item.count)} · ${escapeHtml(item.domain || "")}</div>
-          </div>
-        </li>`).join("")
-    : "<li>Sin historial</li>";
+function renderLibrary() {
+  if (!state.collections.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "Sin colecciones";
+    ui.collectionsList.replaceChildren(empty);
+  } else {
+    ui.collectionsList.replaceChildren(
+      ...state.collections.map((item) => {
+        const actions = document.createElement("span");
+        const open = document.createElement("button");
+        open.type = "button";
+        open.setAttribute("data-load-collection", item.id);
+        open.textContent = "Abrir";
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "danger";
+        del.setAttribute("data-del-collection", item.id);
+        del.textContent = "Eliminar";
+        actions.append(open, del);
+        return libraryItem(
+          item,
+          `${formatCount(item.count)} · ${item.domain || ""}`,
+          actions,
+        );
+      }),
+    );
+  }
+
+  if (!state.history.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "Sin historial";
+    ui.historyList.replaceChildren(empty);
+  } else {
+    ui.historyList.replaceChildren(
+      ...state.history.map((item) => libraryItem(
+        item,
+        `${formatDateTime(item.date)} · ${formatCount(item.count)} · ${item.domain || ""}`,
+      )),
+    );
+  }
 }
 
 function idsSignature(list) {
@@ -494,7 +576,7 @@ function patchVisibleRows() {
     const checkbox = row.querySelector("[data-select]");
     if (checkbox && document.activeElement !== checkbox) checkbox.checked = Boolean(image.selected);
     const badge = row.querySelector(".dl-cell");
-    if (badge) badge.innerHTML = downloadBadge(image);
+    if (badge) badge.replaceChildren(downloadBadge(image));
     if (image.locallyAvailable) {
       failedThumbs.delete(image.id);
       requestThumb(image.id, image.url);
