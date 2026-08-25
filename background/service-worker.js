@@ -27,6 +27,7 @@ import {
 } from "../core/imageCollector.js";
 import { downloadByIds, ensureResourcePayload, resolveResourcePayload } from "../core/downloadManager.js";
 import { initNetworkBodyCapture, setNetworkCapturePaused } from "../core/networkBodyCapture.js";
+import { initFirefoxStreamCapture } from "../core/firefoxStreamCapture.js";
 import { toCsv, toJson } from "../core/exportManager.js";
 import { computeStats } from "../core/stats.js";
 import {
@@ -114,6 +115,7 @@ async function applyCapturePaused(paused) {
 }
 
 initImageCollector();
+initFirefoxStreamCapture();
 initNetworkBodyCapture();
 
 restoreSession().then(async () => {

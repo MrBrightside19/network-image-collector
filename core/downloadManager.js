@@ -13,6 +13,7 @@ import { nowIso } from "../utils/dateUtils.js";
 import { blobFromBytes, encodeBase64, bytesFromNetworkPayload, sniffImageMime, toUint8Array } from "../utils/mimeUtils.js";
 import { requestDomCapture } from "./domCapture.js";
 import { getPageResourceBytes, getPageResourceBytesBatch } from "./pageResourceCapture.js";
+import { hasOffscreen } from "../shared/env.js";
 
 async function blobFromLocal(image) {
   const byId = await getResourceById(image.id);
@@ -98,7 +99,7 @@ export async function resolveBlob(image) {
   if (page) return page;
 
   throw new Error(
-    "No hay copia local de esta imagen. Recarga la pestaña con la extensión activa (el aviso amarillo debe verse en esa pestaña) o abre DevTools (F12) antes de cargar las imágenes.",
+    "No hay copia local de esta imagen. Activa la extensión y recarga la pestaña para capturar las imágenes, o abre las herramientas de desarrollador (F12) antes de que carguen.",
   );
 }
 
@@ -202,10 +203,17 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 async function ensureOffscreen() {
-  const contexts = await chrome.runtime.getContexts({
-    contextTypes: ["OFFSCREEN_DOCUMENT"],
-  });
-  if (contexts.length && offscreenPort) return;
+  if (!chrome.offscreen?.createDocument) {
+    throw new Error("Este navegador no admite documentos offscreen");
+  }
+  if (chrome.runtime.getContexts) {
+    const contexts = await chrome.runtime.getContexts({
+      contextTypes: ["OFFSCREEN_DOCUMENT"],
+    });
+    if (contexts.length && offscreenPort) return;
+  } else if (offscreenPort) {
+    return;
+  }
   try {
     await chrome.offscreen.createDocument({
       url: "offscreen/offscreen.html",
@@ -302,22 +310,28 @@ async function startDownload(buffer, contentType, filename) {
   }
 
   let blobUrl = "";
+  let localBlobUrl = "";
   if (downloadId == null) {
-    blobUrl = await createOffscreenBlobUrl(base64, mime);
+    if (hasOffscreen()) {
+      blobUrl = await createOffscreenBlobUrl(base64, mime);
+    } else {
+      localBlobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    }
     downloadId = await chrome.downloads.download({
-      url: blobUrl,
+      url: blobUrl || localBlobUrl,
       filename: target,
       saveAs: false,
       conflictAction: "uniquify",
     });
   }
 
-  if (downloadId == null) throw new Error("Chrome no inició la descarga");
+  if (downloadId == null) throw new Error("No se inició la descarga");
   try {
     await waitForDownload(downloadId);
     return downloadId;
   } finally {
     if (blobUrl) setTimeout(() => revokeOffscreenBlobUrl(blobUrl), 15000);
+    if (localBlobUrl) setTimeout(() => URL.revokeObjectURL(localBlobUrl), 15000);
   }
 }
 

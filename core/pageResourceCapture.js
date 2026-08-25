@@ -89,12 +89,14 @@ async function withPageSession(tabId, fn) {
 }
 
 export async function getPageResourceBytes(tabId, url) {
+  if (!chrome.debugger?.attach) return null;
   if (!url || url.startsWith("data:") || url.startsWith("blob:")) return null;
   return withPageSession(tabId, (tree) => readOne(tabId, tree, url));
 }
 
 export async function getPageResourceBytesBatch(tabId, urls) {
   const found = new Map();
+  if (!chrome.debugger?.attach) return found;
   const unique = [...new Set((urls || []).filter((url) => url && !url.startsWith("data:") && !url.startsWith("blob:")))];
   if (!unique.length) return found;
 
